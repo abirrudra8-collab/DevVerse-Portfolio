@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { profileFromHtml } from "./profile-html.mjs";
 import { firstPublishedAt } from "./publish-history.mjs";
+import { approvedIncompletePublication } from "./publication-exceptions.mjs";
 import { files, maxFileBytes, validateProfile, isStarterProfile, username, validProfileFiles } from "./rules.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -25,9 +26,11 @@ for (const person of people) {
     const info = await fs.lstat(new URL(file, folder));
     if (info.size === 0 || info.size > maxFileBytes) throw new Error("Invalid file size: " + person.name + "/" + file);
   }
-  const profile = profileFromHtml(await fs.readFile(new URL("index.html", folder),"utf8"),person.name);
+  const html = await fs.readFile(new URL("index.html", folder),"utf8");
+  const profile = profileFromHtml(html,person.name);
   const errors = validateProfile(profile, person.name, { allowStarter: true });
-  if (errors.length) throw new Error(person.name + ": " + errors.join(" "));
+  if (errors.length && !approvedIncompletePublication(person.name, html, errors))
+    throw new Error(person.name + ": " + errors.join(" "));
   if (!isStarterProfile(profile, person.name)) {
     const publishedAt = firstPublishedAt(fileURLToPath(root), person.name);
     profiles.push(publishedAt ? {...profile, publishedAt} : profile);
